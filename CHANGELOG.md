@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2
+
+### Fixes
+- multiple fixes to helm chat and job statuses
+
 ## 0.10.1
 
 ### Fixes
