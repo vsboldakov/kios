@@ -144,7 +144,78 @@ function containerSpecs(value: unknown): ContainerSpec[] | undefined {
 }
 
 function podPhase(object: KubernetesObject): Cell {
+  const text = podReason(object)
+  if (text === "Running" || text === "Succeeded" || text === "Completed") return { text, tone: "ready" }
+  return { text, tone: text ? "progress" : "muted" }
+}
+
+// kubectl's STATUS column: init progress, then the container reason, then the phase.
+function podReason(object: KubernetesObject): string {
   const phase = object.status?.phase ?? ""
-  if (phase === "Running" || phase === "Succeeded") return { text: phase, tone: "ready" }
-  return { text: phase, tone: phase ? "progress" : "muted" }
+  let reason = object.status?.reason || phase
+  if (scheduledReason(object) === "SchedulingGated") reason = "SchedulingGated"
+  const initSpecs = object.spec?.initContainers ?? []
+  let initializing = false
+  for (const [index, container] of (object.status?.initContainerStatuses ?? []).entries()) {
+    const spec = initSpec(initSpecs, container, index)
+    const terminated = container.state?.terminated
+    if (terminated?.exitCode === 0) continue
+    if (spec?.restartPolicy === "Always" && container.started === true) continue
+    reason = initReason(container, index, initSpecs.length)
+    initializing = true
+    break
+  }
+  if (!initializing || conditionStatus(object, "Initialized") === "True") {
+    let running = false
+    let errorReason = ""
+    const statuses = object.status?.containerStatuses ?? []
+    for (let index = statuses.length - 1; index >= 0; index--) {
+      const container = statuses[index]
+      if (!container) continue
+      const waiting = container.state?.waiting?.reason
+      const terminated = container.state?.terminated
+      if (waiting) {
+        reason = waiting
+        continue
+      }
+      if (terminated) {
+        reason = terminated.reason || exitReason(terminated.exitCode)
+        if (terminated.exitCode !== 0) errorReason = reason
+        continue
+      }
+      if (container.ready && container.state?.running) running = true
+    }
+    if (reason === "Completed" && running && conditionStatus(object, "Ready") === "True") reason = "Running"
+    if (reason === "Completed" && errorReason) reason = errorReason
+    if (reason === "Completed" && running) reason = "NotReady"
+  }
+  if (object.metadata?.deletionTimestamp && object.status?.reason === "NodeLost") return "Unknown"
+  if (object.metadata?.deletionTimestamp && phase !== "Succeeded" && phase !== "Failed") return "Terminating"
+  return reason
+}
+
+function scheduledReason(object: KubernetesObject): string {
+  return object.status?.conditions?.find((condition) => condition.type === "PodScheduled")?.reason ?? ""
+}
+
+function conditionStatus(object: KubernetesObject, type: string): string {
+  return object.status?.conditions?.find((condition) => condition.type === type)?.status ?? ""
+}
+
+function initSpec(specs: readonly ContainerSpec[], container: ContainerStatus, index: number): ContainerSpec | undefined {
+  if (container.name) return specs.find((item) => item.name === container.name)
+  return specs[index]
+}
+
+function initReason(container: ContainerStatus, index: number, total: number): string {
+  const terminated = container.state?.terminated
+  if (terminated) return `Init:${terminated.reason || exitReason(terminated.exitCode)}`
+  const waiting = container.state?.waiting?.reason
+  if (waiting && waiting !== "PodInitializing") return `Init:${waiting}`
+  return `Init:${index}/${total}`
+}
+
+function exitReason(code: number | undefined): string {
+  if (code === undefined) return "Error"
+  return `ExitCode:${code}`
 }

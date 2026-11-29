@@ -243,7 +243,7 @@ export function createCluster(client: ClusterClient, initialNamespace = "", pinn
     refreshNamespaces,
     namespacesReady,
     kindsReady,
-    inspect: (kind, name, namespace) => client.inspect(kind, name, namespace),
+    inspect: (kind, name, namespace) => client.inspect(kind, name, namespace || lockedNamespace),
     logs: (kind, name, namespace, previous, container) => client.logs(kind, name, namespace, previous, container),
     followLogs: (kind, name, namespace, onText, container) => client.followLogs(kind, name, namespace, onText, container),
     execute: (command) => client.execute(command),

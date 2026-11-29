@@ -143,10 +143,26 @@ function nodeRoles(object: KubernetesObject): string {
 }
 
 function jobStatus(object: KubernetesObject): Cell {
-  if (count(object.status?.failed) > 0) return jobLabel("Failed", "progress")
-  const completions = count(object.spec?.completions)
-  if (completions > 0 && count(object.status?.succeeded) >= completions) return jobLabel("Complete", "ready")
+  if (conditionTrue(object, "Complete")) return jobLabel("Complete", "ready")
+  if (conditionTrue(object, "Failed")) return jobLabel("Failed", "progress")
+  if (object.metadata?.deletionTimestamp) return jobLabel("Terminating", "progress")
+  if (conditionTrue(object, "Suspended") || object.spec?.suspend === true) return jobLabel("Suspended", "progress")
+  if (conditionTrue(object, "FailureTarget")) return jobLabel("FailureTarget", "progress")
+  if (conditionTrue(object, "SuccessCriteriaMet")) return jobLabel("SuccessCriteriaMet", "ready")
   return jobLabel("Running", "progress")
+}
+
+function conditionTrue(object: KubernetesObject, type: string): boolean {
+  return object.status?.conditions?.some((condition) => condition.type === type && condition.status === "True") === true
+}
+
+function jobCompletions(object: KubernetesObject): string {
+  const succeeded = count(object.status?.succeeded)
+  const completions = object.spec?.completions
+  if (typeof completions === "number") return `${succeeded}/${completions}`
+  const parallelism = object.spec?.parallelism
+  if (typeof parallelism === "number" && parallelism > 1) return `${succeeded}/1 of ${parallelism}`
+  return `${succeeded}/1`
 }
 
 function jobLabel(text: string, tone: NonNullable<Cell["tone"]>) {
@@ -182,7 +198,7 @@ export const resourceKinds: readonly ResourceKind[] = [
   workload("daemonsets", daemonCounts),
   workload("replicasets", replicaCounts),
   kind(1, "jobs", "jobs", true, listed(true, [
-    column("completions", "COMPLETIONS", 11, (object) => `${count(object.status?.succeeded)}/${count(object.spec?.completions)}`),
+    column("completions", "COMPLETIONS", 11, jobCompletions),
     { id: "status", header: "STATUS", width: 12, cell: jobStatus },
   ])),
   kind(1, "cronjobs", "cronjobs", true, listed(true, [

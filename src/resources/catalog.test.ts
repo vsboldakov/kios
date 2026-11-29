@@ -58,6 +58,55 @@ test("derives ready and progressing workload status", () => {
     text: "1/2",
   })
   expect(daemonsets?.resource).toBe("daemonsets")
+  expect(status("pods", { status: { phase: "Running" } })).toEqual({ text: "Running", tone: "ready" })
+  expect(status("pods", {
+    spec: { containers: [{ name: "app" }] },
+    status: {
+      phase: "Running",
+      containerStatuses: [{ name: "app", ready: false, state: { waiting: { reason: "CrashLoopBackOff" } } }],
+    },
+  })).toEqual({ text: "CrashLoopBackOff", tone: "progress" })
+  expect(status("pods", {
+    metadata: { deletionTimestamp: "2026-01-02T00:00:00Z" },
+    status: { phase: "Running" },
+  })).toEqual({ text: "Terminating", tone: "progress" })
+  expect(status("pods", {
+    spec: { initContainers: [{ name: "init" }, { name: "mesh", restartPolicy: "Always" }], containers: [{ name: "app" }] },
+    status: {
+      phase: "Pending",
+      initContainerStatuses: [
+        { name: "init", state: { terminated: { reason: "Completed", exitCode: 0 } } },
+        { name: "mesh", started: true, ready: true, state: { running: {} } },
+      ],
+      containerStatuses: [{ name: "app", ready: false, state: { waiting: { reason: "CrashLoopBackOff" } } }],
+    },
+  })).toEqual({ text: "CrashLoopBackOff", tone: "progress" })
+  expect(status("pods", {
+    spec: { initContainers: [{ name: "init" }] },
+    status: {
+      phase: "Pending",
+      initContainerStatuses: [{ name: "init", state: { waiting: { reason: "CrashLoopBackOff" } } }],
+    },
+  })).toEqual({ text: "Init:CrashLoopBackOff", tone: "progress" })
+})
+
+test("reads job status from conditions and counts a missing completions value as one", () => {
+  const jobs = findKind("jobs")
+  const jobCell = (object: KubernetesObject) => jobs?.columns.find((column) => column.id === "status")?.cell(object, 0)
+  const jobCount = (object: KubernetesObject) => jobs?.columns.find((column) => column.id === "completions")?.cell(object, 0)
+  expect(jobCell({ status: { failed: 1, succeeded: 0 } })).toEqual({ text: "Running", tone: "progress" })
+  expect(jobCell({ status: { failed: 1, conditions: [{ type: "Failed", status: "True" }] } })).toEqual({ text: "Failed", tone: "progress" })
+  expect(jobCell({
+    status: { failed: 2, succeeded: 1, conditions: [{ type: "Complete", status: "True" }] },
+  })).toEqual({ text: "Complete", tone: "ready" })
+  expect(jobCell({ spec: { suspend: true }, status: { succeeded: 0 } })).toEqual({ text: "Suspended", tone: "progress" })
+  expect(jobCell({
+    metadata: { deletionTimestamp: "2026-01-02T00:00:00Z" },
+    status: { succeeded: 0 },
+  })).toEqual({ text: "Terminating", tone: "progress" })
+  expect(jobCount({ status: { succeeded: 1 } })).toEqual({ text: "1/1" })
+  expect(jobCount({ spec: { parallelism: 4 }, status: { succeeded: 0 } })).toEqual({ text: "0/1 of 4" })
+  expect(jobCount({ spec: { completions: 3 }, status: { succeeded: 1 } })).toEqual({ text: "1/3" })
 })
 
 test("groups the extra kinds and reads pod readiness", () => {

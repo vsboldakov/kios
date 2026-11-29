@@ -4,12 +4,14 @@ export interface KubernetesObject {
     name?: string
     namespace?: string
     creationTimestamp?: string
+    deletionTimestamp?: string
     labels?: Record<string, string>
     ownerReferences?: { uid?: string; kind?: string; name?: string; controller?: boolean }[]
   }
   spec?: {
     replicas?: number
     completions?: number
+    parallelism?: number
     schedule?: string
     suspend?: boolean
     type?: string
@@ -38,6 +40,7 @@ export interface KubernetesObject {
     desiredNumberScheduled?: number
     numberReady?: number
     phase?: string
+    reason?: string
     succeeded?: number
     failed?: number
     currentReplicas?: number
@@ -50,7 +53,7 @@ export interface KubernetesObject {
     containerStatuses?: ContainerStatus[]
     initContainerStatuses?: ContainerStatus[]
     ephemeralContainerStatuses?: ContainerStatus[]
-    conditions?: { type?: string; status?: string; message?: string }[]
+    conditions?: { type?: string; status?: string; reason?: string; message?: string }[]
     nodeInfo?: { kubeletVersion?: string }
   }
   data?: Record<string, string>
@@ -147,6 +150,7 @@ export interface ContainerSpec {
 export interface ContainerStatus {
   name?: string
   ready?: boolean
+  started?: boolean
   restartCount?: number
   state?: {
     running?: { startedAt?: string }

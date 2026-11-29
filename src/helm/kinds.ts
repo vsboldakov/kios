@@ -52,7 +52,8 @@ export const helmKinds: readonly ResourceKind[] = [
     id: "charts",
     label: "Charts",
     resource: "helm-charts",
-    namespaced: false,
+    // A locked scope cannot list every namespace, so charts are read with the releases in that namespace.
+    namespaced: true,
     group: 7,
     sidebar: true,
     mark: "Helm",

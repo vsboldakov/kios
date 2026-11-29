@@ -23,7 +23,15 @@ export function ContainerList(props: { name: string; namespace: string; letters:
   })
   const all = () => listed()?.rows ?? []
   const items = () => listed()?.shown ?? []
-  const widths = createMemo(() => resolveWidths(containerColumns, listWidth(dimensions().width)))
+  const widths = createMemo(() => {
+    const rows = all()
+    const columns = containerColumns.map((column) =>
+      column.id === "status"
+        ? { ...column, width: rows.reduce((max, row) => Math.max(max, row.status.length), column.width) }
+        : column,
+    )
+    return resolveWidths(columns, listWidth(dimensions().width))
+  })
   const selected = createMemo(() => {
     const count = items().length
     if (count === 0) return -1

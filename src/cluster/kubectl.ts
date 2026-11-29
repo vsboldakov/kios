@@ -143,7 +143,7 @@ async function listHelm(id: string, namespace: string): Promise<KubernetesObject
 
 async function inspectHelm(id: string, name: string, namespace: string): Promise<ObjectView> {
   if (id === "charts") {
-    const detail = chartDetail(name, await loadHelmReleases(""))
+    const detail = chartDetail(name, await loadHelmReleases(namespace))
     return detail
   }
   const scope = namespace ? ["-n", namespace] : ["-A"]

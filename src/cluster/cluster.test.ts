@@ -532,6 +532,43 @@ test("a namespace outage does not lock the scope", async () => {
   }
 })
 
+test("lists helm charts in the locked namespace", async () => {
+  const listed: string[] = []
+  const inspected: string[] = []
+  const charts = helmKinds.find((kind) => kind.id === "charts")
+  const pods = findKind("pods")
+  if (!charts || !pods) throw new Error("missing kind")
+  const root = createRoot((dispose) => {
+    const cluster = createCluster(stub({
+      async namespaces() {
+        throw new ClientError("forbidden", "Error from server (Forbidden): namespaces is forbidden")
+      },
+      async contextNamespace() {
+        return "team"
+      },
+      async list(kind, namespace) {
+        listed.push(`${kind.id}:${namespace ?? ""}`)
+        return []
+      },
+      async inspect(_kind, _name, namespace) {
+        inspected.push(namespace)
+        return { describe: "", yaml: "", json: "" }
+      },
+    }), "", helmKinds)
+    cluster.syncWatches(["charts"])
+    return { dispose, cluster }
+  })
+  try {
+    await until(() => root.cluster.namespaceLocked() && listed.includes("charts:team"))
+    await root.cluster.inspect(charts, "nginx-1.2.3", "")
+    await root.cluster.inspect(pods, "api", "payments")
+    expect(inspected).toEqual(["team", "payments"])
+  } finally {
+    root.cluster.syncWatches([])
+    root.dispose()
+  }
+})
+
 test("polls a cluster-scoped kind when its list is forbidden", async () => {
   const listed: string[] = []
   let onEvents: ((events: WatchEvent[]) => void) | undefined

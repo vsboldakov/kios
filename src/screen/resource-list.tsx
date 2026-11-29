@@ -20,7 +20,7 @@ export function ResourceList(props: { kind: ResourceKind; letters: boolean }) {
   const items = createMemo(() => listedItems(session, cluster, props.kind.id))
   const widths = createMemo(() => {
     const columns = props.kind.columns.map((column) =>
-      column.id === "containers" ? { ...column, width: columnWidth(column, owned(), 0) } : column,
+      column.id === "containers" || column.id === "status" ? { ...column, width: columnWidth(column, owned(), 0) } : column,
     )
     return resolveWidths(columns, listWidth(dimensions().width))
   })
