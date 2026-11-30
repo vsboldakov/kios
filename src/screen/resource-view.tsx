@@ -2,12 +2,10 @@ import type { ScrollBoxRenderable } from "@opentui/core"
 import { For, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import type { ObjectView } from "../cluster/cluster"
 import { useCluster, useSession } from "../context"
-import { bindDetailContent } from "./detail-content"
 import { highlight } from "./highlight"
 import { findKind } from "../resources"
 import type { DetailTab } from "../workspace/session"
 import { theme } from "./theme"
-import { bindDetailScroll, resetDetailScroll } from "./detail-scroll"
 
 const labels: Record<DetailTab, string> = {
   describe: "Describe",
@@ -15,19 +13,24 @@ const labels: Record<DetailTab, string> = {
   json: "JSON",
 }
 
-export function ResourceView(props: { kindId: string; name: string; namespace: string; tab: DetailTab }) {
+export function ResourceView(props: {
+  kindId: string
+  name: string
+  namespace: string
+  tab: DetailTab
+  onContent: (text: string | null) => void
+  onScrollBox: (box: ScrollBoxRenderable | undefined) => void
+}) {
   const session = useSession()
   const cluster = useCluster()
   const [view, setView] = createSignal<ObjectView | null>(null)
   const [error, setError] = createSignal("")
   const lines = createMemo(() => (view()?.[props.tab] ?? (error() || "Loading...")).split("\n"))
-  const releaseDetail = bindDetailContent(() => {
+  createEffect(() => {
     const loaded = view()
-    if (loaded) return loaded[props.tab]
-    if (error()) return error()
-    return null
+    props.onContent(loaded ? loaded[props.tab] : (error() || null))
   })
-  onCleanup(releaseDetail)
+  let scroller: ScrollBoxRenderable | undefined
 
   createEffect(() => {
     const kind = findKind(props.kindId, cluster.extraKinds())
@@ -52,11 +55,7 @@ export function ResourceView(props: { kindId: string; name: string; namespace: s
 
   createEffect(() => {
     props.tab
-    resetDetailScroll()
-  })
-
-  onCleanup(() => {
-    bindDetailScroll(undefined)
+    scroller?.scrollTo(0)
   })
 
   return (
@@ -68,7 +67,8 @@ export function ResourceView(props: { kindId: string; name: string; namespace: s
       </box>
       <scrollbox
         ref={(value: ScrollBoxRenderable) => {
-          bindDetailScroll(value)
+          scroller = value
+          props.onScrollBox(value)
         }}
         flexGrow={1}
         flexBasis={0}

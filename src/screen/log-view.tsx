@@ -2,11 +2,15 @@ import type { ScrollBoxRenderable } from "@opentui/core"
 import { For, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { useCluster, useSession } from "../context"
 import { findKind, logContainerNames } from "../resources"
-import { bindDetailContent } from "./detail-content"
 import { theme } from "./theme"
-import { bindDetailScroll, stickDetailScroll } from "./detail-scroll"
 
-export function LogView(props: { kindId: string; name: string; namespace: string }) {
+export function LogView(props: {
+  kindId: string
+  name: string
+  namespace: string
+  onContent: (text: string | null) => void
+  onScrollBox: (box: ScrollBoxRenderable | undefined) => void
+}) {
   const session = useSession()
   const cluster = useCluster()
   const [text, setText] = createSignal<string | null>(null)
@@ -15,8 +19,8 @@ export function LogView(props: { kindId: string; name: string; namespace: string
     if (current == null) return ["Loading..."]
     return (current || "No logs").split("\n")
   })
-  const releaseDetail = bindDetailContent(() => text())
-  onCleanup(releaseDetail)
+  createEffect(() => props.onContent(text()))
+  let scroller: ScrollBoxRenderable | undefined
   const live = () => session.detail()?.follow ?? false
   const previous = () => session.detail()?.previous ?? false
   const container = () => {
@@ -53,18 +57,15 @@ export function LogView(props: { kindId: string; name: string; namespace: string
 
   createEffect(() => {
     lines()
-    if (live()) stickDetailScroll()
-  })
-
-  onCleanup(() => {
-    bindDetailScroll(undefined)
+    if (live()) scroller?.scrollTo(Number.POSITIVE_INFINITY)
   })
 
   return (
     <box flexDirection="column" flexGrow={1} minHeight={0} backgroundColor={theme.panel}>
       <scrollbox
         ref={(value: ScrollBoxRenderable) => {
-          bindDetailScroll(value)
+          scroller = value
+          props.onScrollBox(value)
         }}
         flexGrow={1}
         flexBasis={0}

@@ -1,11 +1,9 @@
-import { createHostClipboard, type KeyEvent } from "@opentui/core"
+import { createHostClipboard, type ScrollBoxRenderable } from "@opentui/core"
 import { onBlur, useKeyboard, useRenderer, useSelectionHandler } from "@opentui/solid"
 import { Show, createEffect, createMemo, createSignal, on } from "solid-js"
 import { ActionBar } from "./screen/action-bar"
 import { ConfirmDialog } from "./screen/confirm-dialog"
 import { CopiedToast } from "./screen/copied-toast"
-import { detailContent } from "./screen/detail-content"
-import { scrollDetail } from "./screen/detail-scroll"
 import { LogView } from "./screen/log-view"
 import { NamespaceList, filteredNamespaces, namespaceLabel, namespaceOptions } from "./screen/namespace-list"
 import { ContainerList } from "./screen/container-list"
@@ -21,6 +19,7 @@ import { useCluster, useSession } from "./context"
 import { createEditMode } from "./workspace/edit"
 import { rowAfterFilter } from "./workspace/filter"
 import { runKey } from "./workspace/input"
+import { createSlashMenu } from "./workspace/slash-menu"
 import { controlledKind, controllerOf, findKind, formatAge, kindIdFor, kubernetesKind, logContainerNames } from "./resources"
 import { containerColumns } from "./workspace/containers"
 import { currentTarget, listedItems, nextVisibleIndex, rowAt, visibleRows } from "./workspace/selection"
@@ -93,6 +92,14 @@ export function Shell(props: { edit?: boolean }) {
   })
   const viewing = () => (session.focus() === "detail" ? session.detail() : null)
   const containerScope = () => (session.activeId() === "pods" ? session.containerScope() : null)
+  const [detailText, setDetailText] = createSignal<string | null>(null)
+  const [detailScrollBox, setDetailScrollBox] = createSignal<ScrollBoxRenderable | undefined>(undefined)
+  const slash = createSlashMenu({ session, cluster, editing: edit.editing, editActions: edit.actions, onEdit: edit.run })
+  createEffect(() => {
+    if (viewing()) return
+    setDetailText(null)
+    setDetailScrollBox(undefined)
+  })
   const mark = createMemo(() => {
     if (viewing()) return null
     const kind = activeKind()
@@ -116,7 +123,6 @@ export function Shell(props: { edit?: boolean }) {
     return owner ? `${shown} owned by ${owner.name}` : shown
   })
   const target = createMemo(() => currentTarget(session, cluster))
-  let slashKey = (_key: KeyEvent): boolean => false
 
   const showOwner = () => {
     if (session.focus() !== "detail" && containerScope()) {
@@ -230,7 +236,7 @@ export function Shell(props: { edit?: boolean }) {
       }
       return
     }
-    if (slashKey(key)) {
+    if (slash.handleKey(key)) {
       key.stopPropagation()
       return
     }
@@ -315,10 +321,10 @@ export function Shell(props: { edit?: boolean }) {
         if (!target) return
         session.cycleLogContainer(delta, logContainerNames(target.kindId, target.object))
       },
-      scrollDetail,
+      scrollDetail: (delta) => detailScrollBox()?.scrollBy(delta * 3),
       openNewTab: session.newTab,
       copyDetail: () => {
-        const text = detailContent()
+        const text = detailText()
         if (text == null) return
         copyText(text)
         setCopied((count) => count + 1)
@@ -410,10 +416,23 @@ export function Shell(props: { edit?: boolean }) {
               <Show
                 when={detail().logs}
                 fallback={
-                  <ResourceView kindId={detail().kindId} name={detail().name} namespace={detail().namespace} tab={detail().tab} />
+                  <ResourceView
+                    kindId={detail().kindId}
+                    name={detail().name}
+                    namespace={detail().namespace}
+                    tab={detail().tab}
+                    onContent={setDetailText}
+                    onScrollBox={setDetailScrollBox}
+                  />
                 }
               >
-                <LogView kindId={detail().kindId} name={detail().name} namespace={detail().namespace} />
+                <LogView
+                  kindId={detail().kindId}
+                  name={detail().name}
+                  namespace={detail().namespace}
+                  onContent={setDetailText}
+                  onScrollBox={setDetailScrollBox}
+                />
               </Show>
             )}
           </Show>
@@ -439,12 +458,12 @@ export function Shell(props: { edit?: boolean }) {
       </Show>
       <StatusBar filtering={filtering()} toggleEdit={props.edit === undefined} />
       <SlashMenu
-        register={(handle) => {
-          slashKey = handle
-        }}
-        editing={edit.editing()}
-        editActions={edit.actions()}
-        onEdit={edit.run}
+        shown={slash.shown}
+        query={slash.query}
+        index={slash.index}
+        matches={slash.matches}
+        choose={slash.choose}
+        close={slash.close}
       />
       <Show when={edit.pending()}>
         {(item) => (
