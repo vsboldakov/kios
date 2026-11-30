@@ -2,7 +2,7 @@ import { $ } from "bun"
 import { fileURLToPath } from "node:url"
 import { formula } from "./formula"
 import { changelog, latestVersion, notesFor, planRelease } from "./semver"
-import { packageArchive, sha256sums, sourceArchive } from "./sums"
+import { packageArchive, publishedTarball, registryVersionUrl, sha256sums, sourceArchive } from "./sums"
 
 await main()
 
@@ -45,12 +45,15 @@ async function main() {
     console.log(`Tagged v${planned.version}`)
   }
 
-  if (!(await onNpm(pkg.name, version))) {
+  // npm pack and npm publish upload the same bytes. Hash that file so the GitHub
+  // release does not wait on the registry CDN, which 404s for minutes after publish.
+  const packageSha = (await onNpm(pkg.name, version)) ? undefined : await packedSha()
+  if (packageSha) {
     await $`npm publish`
     console.log(`Published ${pkg.name}@${version}`)
   }
   const sourceSha = await updateFormula(repo, version, branch)
-  await updateGithubRelease(repo, pkg.name, version, planned?.notes, sourceSha)
+  await updateGithubRelease(repo, pkg.name, version, planned?.notes, sourceSha, packageSha)
 }
 
 async function writeRelease(version: string, notes: string) {
@@ -81,6 +84,7 @@ async function updateGithubRelease(
   version: string,
   plannedNotes: string | undefined,
   sourceSha: string | undefined,
+  packageSha: string | undefined,
 ) {
   const release = await githubRelease(repo, version)
   if (release?.assets.includes("SHA256SUMS") && release.body.includes("### Checksums")) return
@@ -90,7 +94,7 @@ async function updateGithubRelease(
   const pack = packageArchive(packageName, version)
   const sums = sha256sums([
     { file: source.file, sha256: sourceSha ?? (await archiveSha(source.url)) },
-    { file: pack.file, sha256: await archiveSha(pack.url) },
+    { file: pack.file, sha256: packageSha ?? (await archiveSha(pack.url)) },
   ])
   const dir = `/tmp/kios-${version}`
   const notesPath = `${dir}/notes.md`
@@ -128,22 +132,71 @@ function requireRelease(value: unknown): { assets: string[]; body: string } {
   }
 }
 
-// Freshly published npm tarballs can 404 for a minute or more while the registry CDN catches up.
+// A fetch before the tarball exists is cached as a 404. Wait until the version
+// document lists dist.tarball, and cache-bust each request.
 async function archiveSha(url: string): Promise<string> {
-  for (const attempt of Array.from({ length: 36 }, (_, index) => index + 1)) {
-    const response = await fetch(url)
+  const resolved = await resolveTarball(url)
+  for (const attempt of Array.from({ length: 12 }, (_, index) => index + 1)) {
+    const download = resolved.startsWith("https://registry.npmjs.org/") ? bust(resolved, attempt) : resolved
+    const response = await fetch(download, { headers: { "cache-control": "no-cache" } })
     if (response.ok) {
       const hasher = new Bun.CryptoHasher("sha256")
       hasher.update(new Uint8Array(await response.arrayBuffer()))
       return hasher.digest("hex")
     }
-    if (attempt < 36) await Bun.sleep(5000)
+    if (attempt < 12) await Bun.sleep(5000)
   }
-  throw new Error(`missing archive ${url}`)
+  throw new Error(`missing archive ${resolved}`)
+}
+
+async function resolveTarball(url: string): Promise<string> {
+  const versionUrl = registryVersionUrl(url)
+  if (!versionUrl) return url
+  for (const attempt of Array.from({ length: 36 }, (_, index) => index + 1)) {
+    const response = await fetch(bust(versionUrl, attempt), {
+      headers: { accept: "application/json", "cache-control": "no-cache" },
+    })
+    if (response.ok) {
+      const tarball = publishedTarball(await response.json())
+      if (tarball) return tarball
+    }
+    if (attempt < 36) {
+      console.log(`waiting for ${versionUrl}`)
+      await Bun.sleep(5000)
+    }
+  }
+  return url
+}
+
+function bust(url: string, attempt: number): string {
+  const separator = url.includes("?") ? "&" : "?"
+  return `${url}${separator}attempt=${attempt}`
+}
+
+async function packedSha(): Promise<string> {
+  const dir = "/tmp/kios-pack"
+  await $`rm -rf ${dir}`
+  await $`mkdir -p ${dir}`
+  const filename = packFilename(JSON.parse(await $`npm pack --json --pack-destination ${dir}`.text()))
+  const hasher = new Bun.CryptoHasher("sha256")
+  hasher.update(new Uint8Array(await Bun.file(`${dir}/${filename}`).arrayBuffer()))
+  return hasher.digest("hex")
+}
+
+function packFilename(value: unknown): string {
+  if (!Array.isArray(value)) throw new Error("npm pack returned no tarball")
+  const entry = value[0]
+  if (typeof entry !== "object" || entry === null || !("filename" in entry) || typeof entry.filename !== "string") {
+    throw new Error("npm pack returned no tarball")
+  }
+  if (!/^[\w.-]+\.tgz$/.test(entry.filename)) throw new Error(`unexpected npm pack ${entry.filename}`)
+  return entry.filename
 }
 
 async function onNpm(name: string, version: string): Promise<boolean> {
-  const response = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`)
+  const response = await fetch(bust(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`, Date.now()), {
+    headers: { "cache-control": "no-cache" },
+  })
   return response.ok
 }
 
