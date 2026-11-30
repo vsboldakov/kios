@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3
+
+### Fixes
+- remove hidden module bindings for detail and slash
+
 ## 0.10.2
 
 ### Fixes
