@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+### Features
+- refactor stream logs and cap kubectl output
+
 ## 0.10.3
 
 ### Fixes
