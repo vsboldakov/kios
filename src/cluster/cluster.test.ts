@@ -26,8 +26,8 @@ function stub(client: Partial<ClusterClient>): ClusterClient {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}

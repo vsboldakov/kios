@@ -35,8 +35,8 @@ const client: ClusterClient = {
   async inspect() {
     return { describe: "", yaml: "", json: "" }
   },
-  async logs() {
-    return ""
+  logs() {
+    return () => {}
   },
   followLogs() {
     return () => {}
@@ -158,8 +158,8 @@ test("filters the list to the namespace chosen on the right", async () => {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -212,8 +212,8 @@ test("opens the context and namespace given at launch", async () => {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -251,8 +251,8 @@ test("filters namespaces by part of a name", async () => {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -308,8 +308,8 @@ test("opens describe, yaml, and json for the selected resource", async () => {
     async inspect() {
       return { describe: "DESCRIBE api", yaml: "YAML api", json: "JSON api" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -372,8 +372,9 @@ test("shows logs for a selected workload and hides the hint otherwise", async ()
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs(_kind: ResourceKind, name: string, _namespace: string, previous?: boolean) {
-      return previous ? `PREV ${name}` : `LOG ${name}`
+    logs(_kind: ResourceKind, name: string, _namespace: string, onText: (text: string) => void, previous?: boolean) {
+      onText(previous ? `PREV ${name}` : `LOG ${name}`)
+      return () => {}
     },
     followLogs(_kind: ResourceKind, name: string, _namespace: string, onText: (text: string) => void) {
       onText(`FOLLOW ${name}`)
@@ -450,8 +451,9 @@ test("switches between one container and every container", async () => {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs(_kind: ResourceKind, _name: string, _namespace: string, _previous?: boolean, container?: string) {
-      return container ? `LOG ${container}` : "LOG all"
+    logs(_kind: ResourceKind, _name: string, _namespace: string, onText: (text: string) => void, _previous?: boolean, container?: string) {
+      onText(container ? `LOG ${container}` : "LOG all")
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -497,8 +499,9 @@ test("copies describe, yaml, json, and logs with c", async () => {
     async inspect() {
       return { describe: "DESCRIBE api", yaml, json }
     },
-    async logs() {
-      return "LOG api"
+    logs(_kind: ResourceKind, _name: string, _namespace: string, onText: (text: string) => void) {
+      onText("LOG api")
+      return () => {}
     },
     followLogs(_kind: ResourceKind, name: string, _namespace: string, onText: (text: string) => void) {
       onText(`FOLLOW ${name}\nready`)
@@ -607,8 +610,8 @@ test("opens the containers of the selected pod", async () => {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -754,8 +757,8 @@ test("shows edit actions above the status bar and runs ctrl+key", async () => {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -833,8 +836,8 @@ test("opens a slash menu for kinds, namespaces, and actions", async () => {
     async inspect(_kind: ResourceKind, name: string) {
       return { describe: `DESCRIBE ${name}`, yaml: `YAML ${name}`, json: `JSON ${name}` }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -952,8 +955,8 @@ test("drags to select detail text and still clicks a row", async () => {
     async inspect() {
       return { describe: "DESCRIBE api", yaml: "YAML api", json: "JSON api" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -1004,8 +1007,8 @@ test("selects kind and namespace labels without swallowing the click", async () 
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -1057,8 +1060,8 @@ test("opens a discovered builtin kind from the slash menu", async () => {
     async inspect() {
       return { describe: "DESCRIBE admin", yaml: "YAML admin", json: "JSON admin" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -1129,8 +1132,8 @@ test("opens the three views and reconciles a flux resource", async () => {
     async inspect() {
       return { describe: "DESCRIBE podinfo", yaml: "YAML podinfo", json: "JSON podinfo" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}
@@ -1204,8 +1207,8 @@ test("shows loaders while CRDs and namespaces are in flight", async () => {
     async inspect() {
       return { describe: "", yaml: "", json: "" }
     },
-    async logs() {
-      return ""
+    logs() {
+      return () => {}
     },
     followLogs() {
       return () => {}

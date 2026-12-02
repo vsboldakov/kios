@@ -22,7 +22,7 @@ function cluster(items: KubernetesObject[]): Cluster {
     namespacesReady: () => true,
     kindsReady: () => true,
     inspect: async () => ({ describe: "", yaml: "", json: "" }),
-    logs: async () => "",
+    logs: () => () => {},
     followLogs: () => () => {},
     execute: async () => {},
     extraKinds: () => [],

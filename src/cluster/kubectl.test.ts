@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
+import { chmod, mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import type { ResourceKind } from "../resources"
-import { logArgs, lookupResource, readWatchChunk, scopePath, withContext } from "./kubectl"
+import { createKubectlClient, logArgs, lookupResource, readWatchChunk, scopePath, withContext } from "./kubectl"
 
 const table = `
 pods po v1 true Pod get,list,watch
@@ -67,3 +69,71 @@ test("logs one container or every container", () => {
   expect(logArgs(pods, "api", "default", false)).toEqual(["logs", "--tail=500", "--all-containers", "--prefix", "-n", "default", "pods/api"])
   expect(logArgs(pods, "api", "default", true, true, "app")).toEqual(["logs", "-f", "--previous", "--tail=500", "-c", "app", "--prefix", "-n", "default", "pods/api"])
 })
+
+const logPod: ResourceKind = { id: "pods", label: "Pods", resource: "pods", namespaced: true, group: 0, columns: [] }
+
+test("an empty log stream finishes as an empty string", async () => {
+  await withLogStub("", async () => {
+    expect(await readLogText()).toEqual([""])
+  })
+})
+
+test("a log stream delivers the container output", async () => {
+  await withLogStub("line", async () => {
+    const seen = await readLogText()
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((text) => text === "line from api\n")).toBe(true)
+  })
+})
+
+test("a failed log stream with no output delivers the error", async () => {
+  await withLogStub("error", async () => {
+    expect(await readLogText()).toEqual(["pod not found"])
+  })
+})
+
+test("stopping a log stream drops later output", async () => {
+  await withLogStub("line", async () => {
+    const seen: string[] = []
+    const stop = createKubectlClient().logs(logPod, "api", "default", (text) => {
+      seen.push(text)
+    })
+    stop()
+    await Bun.sleep(100)
+    expect(seen).toEqual([])
+  })
+})
+
+async function withLogStub(mode: string, check: () => Promise<void>) {
+  const dir = await mkdtemp(`${tmpdir()}/kios-kubectl-`)
+  const bin = `${dir}/kubectl`
+  await Bun.write(bin, logStubScript(mode))
+  await chmod(bin, 0o755)
+  const previousBin = process.env.KIOS_KUBECTL
+  process.env.KIOS_KUBECTL = bin
+  try {
+    await check()
+  } finally {
+    if (previousBin === undefined) delete process.env.KIOS_KUBECTL
+    else process.env.KIOS_KUBECTL = previousBin
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+function logStubScript(mode: string): string {
+  if (mode === "line") return "#!/bin/sh\nprintf 'line from api\\n'\n"
+  if (mode === "error") return "#!/bin/sh\nprintf 'pod not found\\n' >&2\nexit 1\n"
+  return "#!/bin/sh\nexit 0\n"
+}
+
+async function readLogText(): Promise<string[]> {
+  const seen: string[] = []
+  await new Promise<void>((resolve) => {
+    createKubectlClient().logs(logPod, "api", "default", (text) => {
+      seen.push(text)
+      resolve()
+    })
+  })
+  await Bun.sleep(50)
+  return seen
+}

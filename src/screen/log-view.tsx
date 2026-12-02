@@ -39,16 +39,13 @@ export function LogView(props: {
     const selected = container()
     if (!kind) return
     let stale = false
-    let stop = () => {}
     setText(null)
-    if (follow) stop = cluster.followLogs(kind, name, namespace, (next) => {
+    const onText = (next: string) => {
       if (!stale) setText(next)
-    }, selected)
-    else {
-      void cluster.logs(kind, name, namespace, showPrevious, selected).then((next) => {
-        if (!stale) setText(next)
-      })
     }
+    const stop = follow
+      ? cluster.followLogs(kind, name, namespace, onText, selected)
+      : cluster.logs(kind, name, namespace, onText, showPrevious, selected)
     onCleanup(() => {
       stale = true
       stop()
