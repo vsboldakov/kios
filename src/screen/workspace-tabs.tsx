@@ -21,6 +21,7 @@ export function WorkspaceTabs() {
         onMouseDown={(event) => {
           event.stopPropagation()
           session.newTab()
+          session.focusMain()
         }}
       >
         <text fg={theme.primary} selectable={false}>
@@ -56,6 +57,7 @@ function WorkspaceTabChip(props: { tab: WorkspaceTab }) {
       onMouseDown={(event) => {
         event.stopPropagation()
         session.focusTab(props.tab.id)
+        session.focusMain()
       }}
     >
       <text fg={color()} selectable={false}>

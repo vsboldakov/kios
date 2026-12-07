@@ -264,13 +264,13 @@ export function Shell(props: { edit?: boolean }) {
       },
       toggleNamespaces: () => {
         if (session.focus() === "namespaces") {
-          session.setFocus("list")
+          session.focusMain()
           return
         }
         session.setNamespaceIndex(Math.max(0, namespaceNames().indexOf(cluster.namespace())))
         session.setFocus("namespaces")
       },
-      closeNamespaces: () => session.setFocus("list"),
+      closeNamespaces: session.focusMain,
       moveNamespace: (delta) => {
         session.moveNamespace(delta, namespaceNames().length)
       },
@@ -278,7 +278,6 @@ export function Shell(props: { edit?: boolean }) {
         const names = namespaceNames()
         if (names.length === 0) return
         cluster.setNamespace(names[Math.min(session.namespaceIndex(), names.length - 1)] ?? "")
-        session.setFocus("list")
       },
       moveSidebar: session.moveSidebar,
       openSidebar: session.openSidebar,

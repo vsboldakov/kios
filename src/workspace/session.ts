@@ -63,6 +63,7 @@ export interface Session {
   activeId: () => string | null
   rowIndex: (id: string) => number
   setFocus: (zone: FocusZone) => void
+  focusMain: () => void
   moveSidebar: (delta: number) => void
   openSidebar: () => void
   newTab: () => void
@@ -144,6 +145,10 @@ export function createSession(initial: readonly { id: string }[]): Session {
     setFocus(zone)
   }
 
+  function focusMain() {
+    changeFocus(currentTab()?.resource ? "detail" : "list")
+  }
+
   function focusKind(id: string) {
     const index = kindIndex(id)
     if (index >= 0) setSidebarIndex(index)
@@ -190,7 +195,6 @@ export function createSession(initial: readonly { id: string }[]): Session {
         containerSort: null,
       }
     })
-    setFocus("list")
     focusKind(id)
   }
 
@@ -199,7 +203,7 @@ export function createSession(initial: readonly { id: string }[]): Session {
     const tab = tabs().find((item) => item.id === id)
     if (!tab) return
     setActiveTabId(tab.id)
-    setFocus(tab.resource ? "detail" : "list")
+    if (focus() === "list" || focus() === "detail") setFocus(tab.resource ? "detail" : "list")
     focusKind(tab.kindId)
     setListToken(tokenFor(tab))
   }
@@ -212,6 +216,7 @@ export function createSession(initial: readonly { id: string }[]): Session {
   function openKind(id: string) {
     setPick(null)
     retarget(id, null)
+    if (focus() === "detail" && !currentTab()?.resource) setFocus("list")
   }
 
   function openSidebar() {
@@ -258,6 +263,7 @@ export function createSession(initial: readonly { id: string }[]): Session {
     const tabId = activeTabId()
     if (!tabId || !canOpen(kindId)) return
     retarget(kindId, null)
+    setFocus("list")
     setPick({ tabId, kindId, name, namespace })
   }
 
@@ -266,6 +272,7 @@ export function createSession(initial: readonly { id: string }[]): Session {
     retarget(kindId, owner)
     const tab = currentTab()
     if (!tab || tab.kindId !== kindId) return
+    setFocus("list")
     setRows((current) => ({ ...current, [listRow(tab)]: 0 }))
   }
 
@@ -424,6 +431,7 @@ export function createSession(initial: readonly { id: string }[]): Session {
     retarget(id, tab?.kindId === id ? (tab.owner ?? null) : null)
     const next = currentTab()
     if (!next || next.kindId !== id) return
+    setFocus("list")
     setRows((current) => ({ ...current, [listRow(next)]: Math.max(0, index) }))
   }
 
@@ -476,6 +484,7 @@ export function createSession(initial: readonly { id: string }[]): Session {
     activeId: () => currentTab()?.kindId ?? null,
     rowIndex: indexFor,
     setFocus: changeFocus,
+    focusMain,
     moveSidebar,
     openSidebar,
     newTab,

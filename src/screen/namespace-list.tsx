@@ -112,7 +112,7 @@ function NamespaceRow(props: { name: string; index: number; cursor: number }) {
         event.stopPropagation()
         session.setNamespaceIndex(props.index)
         cluster.setNamespace(props.name)
-        session.setFocus("list")
+        session.setFocus("namespaces")
       }}
     >
       {/* shortcut: names longer than the column are cut, widen sidebarWidth when a namespace needs its full name */}

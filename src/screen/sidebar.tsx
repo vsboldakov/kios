@@ -81,6 +81,7 @@ function SidebarItem(props: { kind: ResourceKind; index: number }) {
       onMouseDown={(event) => {
         event.stopPropagation()
         session.openKind(props.kind.id)
+        session.setFocus("sidebar")
       }}
     >
       <text fg={cursor() && focused() ? theme.selected : active() ? theme.primary : theme.fg}>
