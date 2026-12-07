@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+### Fixes
+- remove automated main window focus
+
 ## 0.11.0
 
 ### Features
