@@ -1,8 +1,8 @@
 class Kios < Formula
   desc "Terminal UI for Kubernetes workloads"
   homepage "https://github.com/vsboldakov/kios"
-  url "https://github.com/vsboldakov/kios/archive/refs/tags/v0.11.0.tar.gz"
-  sha256 "95967b2d8c4798e2717e831af0cdb37a813bda6244fdc7e0f4c0d31b3e52b665"
+  url "https://github.com/vsboldakov/kios/archive/refs/tags/v0.11.1.tar.gz"
+  sha256 "714f44f6f42ba0f1d97292aba9b874b6665972c51e8caae393c627c55226bc68"
   license "MIT"
 
   depends_on "bun"
